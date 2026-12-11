@@ -60,7 +60,7 @@ inside Docker.
 | Variable           | Default              | Purpose                                                                 |
 | ------------------ | -------------------- | ----------------------------------------------------------------------- |
 | `MANYCLANGS_CACHE` | `~/.cache/manyclangs` | Working/cache dir for downloaded packs and extracted binaries.          |
-| `MANYCLANGS_TOOLS` | *(unset → link all)* | Space/comma-separated tools to link, e.g. `clang` or `clang clangd`. Linking only what you need is much faster. |
+| `MANYCLANGS_TOOLS` | `clang`              | Space/comma-separated tools to link, e.g. `clang` or `clang clangd`. Defaults to just `clang` (what most bisections need); linking more is much slower. Set to `all` to link every tool. |
 
 ## Exit codes
 

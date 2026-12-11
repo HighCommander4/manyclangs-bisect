@@ -23,8 +23,10 @@ inside the Docker container.
 Environment variables:
   MANYCLANGS_CACHE          Working/cache directory. Default: ~/.cache/manyclangs
   MANYCLANGS_TOOLS          Space/comma-separated list of tools to link
-                            (e.g. "clang" or "clang clangd"). If unset, link.sh
-                            links all tools (slower).
+                            (e.g. "clang" or "clang clangd"). Defaults to
+                            "clang" if unset, since most bisections only need it
+                            and linking all tools is much slower. Set to "all"
+                            to link every tool.
 
 Exit codes follow `git bisect run` conventions:
   0            "good"  (user script exited 0)
@@ -218,9 +220,20 @@ def check_docker_image():
 
 
 def wanted_tools():
-    """Parse MANYCLANGS_TOOLS into a list of tool names ([] = link all)."""
-    raw = os.environ.get("MANYCLANGS_TOOLS", "")
-    return [t for t in re.split(r"[\s,]+", raw) if t]
+    """Parse MANYCLANGS_TOOLS into a list of tool names.
+
+    Unset/empty defaults to ["clang"]: most bisections only need clang, and
+    linking it alone is much faster than linking the full toolset. The special
+    value "all" links every tool (returns [], which link.sh treats as "link
+    everything").
+    """
+    raw = os.environ.get("MANYCLANGS_TOOLS", "").strip()
+    if not raw:
+        return ["clang"]
+    tools = [t for t in re.split(r"[\s,]+", raw) if t]
+    if "all" in tools:
+        return []
+    return tools
 
 
 def run_in_container(cache, user_script, extra_args, tools):
