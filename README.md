@@ -61,6 +61,7 @@ inside Docker.
 | ------------------ | -------------------- | ----------------------------------------------------------------------- |
 | `MANYCLANGS_CACHE` | `~/.cache/manyclangs` | Working/cache dir for downloaded packs and extracted binaries.          |
 | `MANYCLANGS_TOOLS` | `clang`              | Space/comma-separated tools to link, e.g. `clang` or `clang clangd`. Defaults to just `clang` (what most bisections need); linking more is much slower. Set to `all` to link every tool. |
+| `MANYCLANGS_EXTRACT_RESET` | *(unset → incremental)* | If truthy (`1`/`true`/`yes`/`on`), extract snapshots with `--reset` (full extraction) instead of the default incremental one. Incremental is much faster, especially late in a bisection; use `--reset` only if an inconsistent cache (e.g. from an interrupted run) is giving bad results. |
 
 ## Exit codes
 

@@ -27,6 +27,11 @@ Environment variables:
                             "clang" if unset, since most bisections only need it
                             and linking all tools is much slower. Set to "all"
                             to link every tool.
+  MANYCLANGS_EXTRACT_RESET  If truthy (1/true/yes/on), pass `--reset` to
+                            `elfshaker extract` for a full extraction instead of
+                            the default (faster) incremental one. Use this if a
+                            cache left inconsistent (e.g. by an interrupted run)
+                            is producing bad results.
 
 Exit codes follow `git bisect run` conventions:
   0            "good"  (user script exited 0)
@@ -186,21 +191,28 @@ def find_snapshot(cache, full_sha):
     return None
 
 
+def env_flag(name):
+    """Return True if the named env var is set to a truthy value."""
+    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
+
+
 def extract_snapshot(cache, snapshot):
     """Extract the given snapshot into the cache dir (populates objects + link.sh).
 
     `elfshaker extract` takes the snapshot tag alone and locates it across all
-    packs in the repository index. `--reset` ignores the current HEAD and
-    extracts the full snapshot; `--verify` SHA-1-checks the extracted files.
+    packs in the repository index. `--verify` SHA-1-checks the extracted files.
+
+    By default we extract incrementally (elfshaker applies only the delta from
+    the previously extracted snapshot), which is much faster, especially towards
+    the end of a bisection where consecutive snapshots are very similar. Setting
+    MANYCLANGS_EXTRACT_RESET adds `--reset`, which ignores the current HEAD and
+    extracts the full snapshot: slower, but robust against a cache left in an
+    inconsistent state (e.g. by an interrupted extraction).
     """
-    # Potential optimization opportunity: omit `--reset`. This would speed up
-    # extraction, especially towards the end of a bisection, as elfshaker would
-    # only be applying a delta compared to the previous snapshot; but it trades
-    # off robustness, e.g. an interrupted extraction can mess up the results.
-    res = run(
-        ["elfshaker", "extract", "--reset", "--verify", snapshot],
-        cwd=cache,
-    )
+    cmd = ["elfshaker", "extract", "--verify", snapshot]
+    if env_flag("MANYCLANGS_EXTRACT_RESET"):
+        cmd.insert(2, "--reset")
+    res = run(cmd, cwd=cache)
     if res.returncode != 0:
         raise SkipCommit(f"elfshaker extract failed for {snapshot}")
 
