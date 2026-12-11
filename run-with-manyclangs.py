@@ -3,11 +3,18 @@
 
 Intended usage, from inside an `llvm-project` checkout:
 
+    $ git bisect start --no-checkout <bad> <good>
     $ git bisect run run-with-manyclangs.py user-script.sh
 
-For whatever commit `git bisect` has currently checked out, this script:
+This script only needs the commit id, not its source, so `--no-checkout` is
+recommended: git then just moves the BISECT_HEAD ref each step instead of
+materializing the whole source tree, avoiding needless working-copy churn. It
+also works under a plain (checking-out) bisect, reading HEAD instead.
 
-  1. Determines the checked-out revision and its (year, month).
+For whatever commit `git bisect` is testing (BISECT_HEAD, or HEAD under a plain
+bisect), this script:
+
+  1. Determines the revision under test and its (year, month).
   2. Downloads the manyclangs monthly `elfshaker` pack for that month
      (cached, so it is downloaded at most once per month).
   3. Finds and extracts the elfshaker snapshot for that exact revision.
@@ -92,21 +99,38 @@ def resolve_cache_dir():
     return cache
 
 
-def git_head_rev():
-    """Return the full and 12-char-short SHAs of the checked-out revision."""
+def bisect_ref():
+    """Git ref naming the commit under test.
+
+    `git bisect start --no-checkout` updates the special BISECT_HEAD ref instead
+    of checking out the working tree each step, which is what we want: this
+    script only needs the commit id, not its source. Prefer BISECT_HEAD when it
+    exists; otherwise fall back to HEAD so the script also works under a plain
+    (checking-out) bisect.
+    """
     res = run(
-        ["git", "rev-parse", "HEAD"],
+        ["git", "rev-parse", "--verify", "--quiet", "BISECT_HEAD"],
+        capture_output=True,
+        text=True,
+    )
+    return "BISECT_HEAD" if res.returncode == 0 and res.stdout.strip() else "HEAD"
+
+
+def git_head_rev(ref):
+    """Return the full and 12-char-short SHAs of the commit under test."""
+    res = run(
+        ["git", "rev-parse", ref],
         capture_output=True,
         text=True,
     )
     if res.returncode != 0:
-        raise SkipCommit(f"git rev-parse HEAD failed: {res.stderr.strip()}")
+        raise SkipCommit(f"git rev-parse {ref} failed: {res.stderr.strip()}")
     full = res.stdout.strip()
     return full, full[:12]
 
 
-def git_head_yyyymm():
-    """Return the commit date of HEAD as a 'YYYYMM' string."""
+def git_head_yyyymm(ref):
+    """Return the commit date of the commit under test as a 'YYYYMM' string."""
     res = run(
         [
             "git",
@@ -114,7 +138,7 @@ def git_head_yyyymm():
             "-s",
             "--format=%cd",
             "--date=format:%Y%m",
-            "HEAD",
+            ref,
         ],
         capture_output=True,
         text=True,
@@ -296,9 +320,9 @@ def main(argv):
     parser = argparse.ArgumentParser(
         prog="run-with-manyclangs.py",
         description=(
-            "Fetch manyclangs binaries for the checked-out llvm-project "
-            "revision and run a user test script against them, for use with "
-            "`git bisect run`."
+            "Fetch manyclangs binaries for the llvm-project revision under "
+            "test and run a user test script against them, for use with "
+            "`git bisect run` (ideally `git bisect start --no-checkout`)."
         ),
         epilog=(
             "Environment: MANYCLANGS_CACHE (cache dir), "
@@ -323,9 +347,10 @@ def main(argv):
     check_docker_image()
 
     cache = resolve_cache_dir()
-    full_sha, short_sha = git_head_rev()
-    yyyymm = git_head_yyyymm()
-    log(f"HEAD={full_sha} month={yyyymm} cache={cache}")
+    ref = bisect_ref()
+    full_sha, short_sha = git_head_rev(ref)
+    yyyymm = git_head_yyyymm(ref)
+    log(f"{ref}={full_sha} month={yyyymm} cache={cache}")
 
     pack = ensure_pack(cache, yyyymm)
 

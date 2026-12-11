@@ -18,9 +18,16 @@ you put there resolve as simple relative paths.
 Then, from inside an `llvm-project` checkout:
 
 ```bash
-git bisect start <bad-rev> <good-rev>
+git bisect start --no-checkout <bad-rev> <good-rev>
 git bisect run /path/to/run-with-manyclangs.py ~/.cache/manyclangs/user-script.sh
 ```
+
+`--no-checkout` is recommended: this script only needs the commit id, not its
+source, so there's no reason to pay for checking out the full source tree at
+each step. With it, git just moves the `BISECT_HEAD` ref each step and leaves
+the working tree untouched (`git bisect reset` restores it afterwards as usual).
+The script also works under a plain `git bisect start` (reading `HEAD`), just
+with the extra working-copy churn.
 
 `user-script.sh` is yours. It runs against the extracted binaries at `./bin/`
 (e.g. `./bin/clang`, `./bin/clangd`) and must **exit nonzero when the behaviour
@@ -35,7 +42,8 @@ of interest is present** ("bad") and zero otherwise ("good"). Example — with
 
 ## How it works
 
-For the currently checked-out revision, the script:
+For the revision `git bisect` is testing (`BISECT_HEAD` under `--no-checkout`,
+otherwise `HEAD`), the script:
 
 1. Reads the revision and its commit month.
 2. Downloads the manyclangs monthly pack for that month (cached; downloaded at
